@@ -2,9 +2,10 @@
 
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
-import { Search } from "lucide-react";
+import { ScanQrCode, Search } from "lucide-react";
 import Chip from "@/components/ui/Chip";
 import PointCard from "@/components/mapa/PointCard";
+import LeitorQR from "@/components/mapa/LeitorQR";
 import type { Ponto } from "@/lib/dados/pontos";
 
 const Mapa = dynamic(() => import("@/components/mapa/Mapa"), {
@@ -31,6 +32,7 @@ export default function TelaMapa({ pontos, filtroInicial }: Props) {
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState<Filtro>(filtroInicial);
   const [selecionadoId, setSelecionadoId] = useState<string | null>(null);
+  const [lendo, setLendo] = useState(false);
 
   const visiveis = useMemo(
     () =>
@@ -98,6 +100,17 @@ export default function TelaMapa({ pontos, filtroInicial }: Props) {
       </div>
 
       <div className="fixed inset-x-0 bottom-24 z-30 mx-auto w-[calc(100%-32px)] max-w-[398px]">
+        <div className="mb-3 flex justify-end">
+          <button
+            type="button"
+            data-conferir-selo
+            onClick={() => setLendo(true)}
+            className="inline-flex h-12 items-center gap-2 rounded-full bg-roxo-700 px-5 text-[16px] font-semibold text-branco shadow-[0_8px_24px_rgba(43,15,56,0.18)] transition-transform duration-150 ease-out active:scale-[0.97]"
+          >
+            <ScanQrCode size={22} strokeWidth={2} aria-hidden />
+            Conferir selo
+          </button>
+        </div>
         {selecionado ? (
           <PointCard ponto={selecionado} />
         ) : (
@@ -109,6 +122,8 @@ export default function TelaMapa({ pontos, filtroInicial }: Props) {
           </p>
         )}
       </div>
+
+      {lendo && <LeitorQR onFechar={() => setLendo(false)} />}
     </>
   );
 }

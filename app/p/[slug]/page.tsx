@@ -135,7 +135,7 @@ export default async function PaginaPonto({ params }: Props) {
         <div className="mt-auto pt-8">
           {consumidor ? (
             <Button nativo href={mapaFiltrado} icone={<MapPin size={22} strokeWidth={2} aria-hidden />}>
-              Ver outros pontos com selo
+              Outros pontos com selo
               <ArrowRight size={22} strokeWidth={2.25} aria-hidden />
             </Button>
           ) : (
