@@ -6,6 +6,7 @@ import Alerta from "@/components/ui/Alerta";
 import PriceHero from "@/components/PriceHero";
 import BarChart30 from "@/components/BarChart30";
 import CompartilharCotacao from "@/components/CompartilharCotacao";
+import CalculadoraRasa from "@/components/CalculadoraRasa";
 
 export default async function CotacaoPage() {
   const cotacao = await lerCotacao();
@@ -18,6 +19,11 @@ export default async function CotacaoPage() {
         <>
           <div className="mt-1"><PriceHero cotacao={cotacao} /></div>
           <div className="mt-3.5"><BarChart30 historico={cotacao.historico} /></div>
+          {dia && (
+            <div className="mt-3.5">
+              <CalculadoraRasa dia={dia.dia} hoje={cotacao.hoje !== null} media={dia.media} minimo={dia.minimo} maximo={dia.maximo} />
+            </div>
+          )}
           {dia && (
             <div className="mt-3.5">
               <CompartilharCotacao dia={dia.dia} hoje={cotacao.hoje !== null} media={dia.media} minimo={dia.minimo} maximo={dia.maximo} />

@@ -2,9 +2,12 @@
 
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { PontoHistorico } from "@/lib/dados/cotacao";
+import Chip from "@/components/ui/Chip";
 import { contarRegistros, diaMesDeISO, diaSemanaDeISO, formatarReais, formatarReaisInteiro } from "@/lib/formato";
 
-export default function BarChart30({ historico }: { historico: PontoHistorico[] }) {
+export default function BarChart30({ historico: todos }: { historico: PontoHistorico[] }) {
+  const [periodo, setPeriodo] = useState<7 | 30>(30);
+  const historico = periodo === 7 ? todos.slice(-7) : todos;
   const valores = historico.flatMap((p) => (p.media === null ? [] : [p.media]));
   const ultimo = historico.length - 1;
   const ultimoComPreco = historico.findLastIndex((p) => p.media !== null);
@@ -15,6 +18,11 @@ export default function BarChart30({ historico }: { historico: PontoHistorico[] 
   const min = Math.min(...valores);
   const max = Math.max(...valores);
   const altura = (v: number) => (max === min ? 64 : Math.round(28 + ((v - min) / (max - min)) * 72));
+
+  function trocarPeriodo(p: 7 | 30) {
+    setPeriodo(p);
+    selecionar(null);
+  }
 
   function escolher(n: number) {
     selecionar(Math.max(0, Math.min(ultimo, n)));
@@ -46,20 +54,26 @@ export default function BarChart30({ historico }: { historico: PontoHistorico[] 
     escolher(teclas[e.key]);
   }
 
-  const alinhamento = indice < 5 ? "left-0" : indice > ultimo - 5 ? "right-0" : "left-1/2 -translate-x-1/2";
-  const ponta = indice < 5 ? "left-1.5" : indice > ultimo - 5 ? "right-1.5" : "left-1/2 -translate-x-1/2";
+  const borda = historico.length > 10 ? 5 : 1;
+  const alinhamento = indice < borda ? "left-0" : indice > ultimo - borda ? "right-0" : "left-1/2 -translate-x-1/2";
+  const ponta = indice < borda ? "left-1.5" : indice > ultimo - borda ? "right-1.5" : "left-1/2 -translate-x-1/2";
 
   return (
     <section data-grafico-card className="animate-surgir rounded-[32px] bg-branco px-5 pt-[18px] pb-3.5 [animation-delay:60ms]">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-[20px] font-bold leading-7 text-roxo-900">Últimos 30 dias</h2>
+        <h2 className="text-[20px] font-bold leading-7 text-roxo-900">Últimos {historico.length} dias</h2>
         <span className="text-[14px] leading-5 text-roxo-texto-2">R$ por rasa</span>
+      </div>
+      <div role="group" aria-label="Período do gráfico" data-periodo className="mt-3 flex gap-2">
+        <Chip selecionado={periodo === 7} onClick={() => trocarPeriodo(7)}>7 dias</Chip>
+        <Chip selecionado={periodo === 30} onClick={() => trocarPeriodo(30)}>30 dias</Chip>
       </div>
       {dia ? (
         <div
+          key={periodo}
           role="slider"
           tabIndex={0}
-          aria-label="Média da rasa nos últimos 30 dias. Use as setas para escolher o dia."
+          aria-label={`Média da rasa nos últimos ${historico.length} dias. Use as setas para escolher o dia.`}
           aria-valuemin={0}
           aria-valuemax={ultimo}
           aria-valuenow={indice}
@@ -80,7 +94,7 @@ export default function BarChart30({ historico }: { historico: PontoHistorico[] 
                 data-barra
                 data-selecionada={i === indice ? "" : undefined}
                 data-media={p.media ?? undefined}
-                className={`origin-bottom animate-crescer rounded-full ${p.media === null ? "h-1 bg-bege-borda" : i === indice ? "bg-roxo-850" : "bg-roxo-texto-2/90"}`}
+                className={`mx-auto max-w-7 origin-bottom animate-crescer rounded-full ${p.media === null ? "h-1 bg-bege-borda" : i === indice ? "bg-roxo-850" : "bg-roxo-texto-2/90"}`}
                 style={{ height: p.media === null ? undefined : altura(p.media), animationDelay: `${i * 8}ms` }}
               />
               {i === indice && p.media !== null && (
@@ -93,10 +107,10 @@ export default function BarChart30({ historico }: { historico: PontoHistorico[] 
           ))}
         </div>
       ) : (
-        <p className="mt-6 text-[15px] leading-6 text-roxo-texto-2">Sem preços nos últimos 30 dias.</p>
+        <p className="mt-6 text-[15px] leading-6 text-roxo-texto-2">Sem preços nos últimos {historico.length} dias.</p>
       )}
       <div className="mt-2 flex justify-between text-[14px] leading-5 text-roxo-texto-2">
-        <span>há 30 dias</span>
+        <span>há {historico.length} dias</span>
         <span>hoje</span>
       </div>
       {dia && (
