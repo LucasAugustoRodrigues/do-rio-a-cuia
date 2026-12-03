@@ -7,6 +7,7 @@ import { X } from "lucide-react";
 // BarcodeDetector ainda não está nos tipos do TypeScript. Existe no Chrome do Android; no iPhone, não.
 type Detector = { detect(fonte: HTMLVideoElement): Promise<{ rawValue: string }[]> };
 type ConstrutorDetector = new (opcoes: { formats: string[] }) => Detector;
+type Leitor = (video: HTMLVideoElement) => Promise<string[]>;
 
 const SLUG = /^\/p\/([a-z0-9-]{1,40})\/?$/;
 const HOSTS = ["do-rio-a-cuia.vercel.app"];
@@ -29,26 +30,52 @@ type Estado = "abrindo" | "lendo" | "sem-suporte" | "sem-permissao" | "invalido"
 const TEXTO: Record<Estado, string> = {
   abrindo: "Abrindo a câmera...",
   lendo: "Aponte a câmera para o QR do ponto de venda.",
-  "sem-suporte": "Este navegador não lê QR dentro do app. Use a câmera do celular apontada para o QR do ponto.",
+  "sem-suporte": "Este navegador não abre a câmera. Use a câmera do celular apontada para o QR do ponto.",
   "sem-permissao": "Sem acesso à câmera. Permita a câmera nas configurações do navegador e tente de novo.",
   invalido: "Esse QR não é de um ponto do Do Rio à Cuia. Aponte para o QR do selo.",
 };
 
-function construtor(): ConstrutorDetector | null {
-  const c = (window as unknown as { BarcodeDetector?: ConstrutorDetector }).BarcodeDetector;
-  return c && typeof navigator.mediaDevices?.getUserMedia === "function" ? c : null;
+function temCamera(): boolean {
+  return typeof navigator.mediaDevices?.getUserMedia === "function";
+}
+
+// Usa o leitor nativo (Chrome do Android) e, sem ele, o jsQR (Safari do iPhone, Chrome do computador).
+async function criarLeitor(): Promise<Leitor | null> {
+  const Nativo = (window as unknown as { BarcodeDetector?: ConstrutorDetector }).BarcodeDetector;
+  if (Nativo) {
+    try {
+      const detector = new Nativo({ formats: ["qr_code"] });
+      return async (v) => (await detector.detect(v)).map((r) => r.rawValue);
+    } catch {
+      // sem suporte a qr_code: cai no jsQR
+    }
+  }
+  const { default: jsQR } = await import("jsqr");
+  const tela = document.createElement("canvas");
+  const ctx = tela.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+  return async (v) => {
+    const { videoWidth: w, videoHeight: h } = v;
+    if (!w || !h) return [];
+    const escala = Math.min(1, 640 / Math.max(w, h));
+    tela.width = Math.round(w * escala);
+    tela.height = Math.round(h * escala);
+    ctx.drawImage(v, 0, 0, tela.width, tela.height);
+    const { data, width, height } = ctx.getImageData(0, 0, tela.width, tela.height);
+    const achado = jsQR(data, width, height, { inversionAttempts: "dontInvert" });
+    return achado ? [achado.data] : [];
+  };
 }
 
 export default function LeitorQR({ onFechar }: { onFechar: () => void }) {
   const router = useRouter();
   const video = useRef<HTMLVideoElement>(null);
   const fechar = useRef<HTMLButtonElement>(null);
-  const [estado, setEstado] = useState<Estado>(() => (construtor() ? "abrindo" : "sem-suporte"));
+  const [estado, setEstado] = useState<Estado>(() => (temCamera() ? "abrindo" : "sem-suporte"));
 
   useEffect(() => {
     fechar.current?.focus();
-    const Construtor = construtor();
-    if (!Construtor) return;
+    if (!temCamera()) return;
     let parado = false;
     let espera = 0;
     let fluxo: MediaStream | null = null;
@@ -58,20 +85,19 @@ export default function LeitorQR({ onFechar }: { onFechar: () => void }) {
       .then(async (s) => {
         fluxo = s;
         if (parado || !video.current) return;
-        let detector: Detector;
-        try {
-          detector = new Construtor({ formats: ["qr_code"] });
-        } catch {
+        const ler = await criarLeitor();
+        if (!ler) {
           setEstado("sem-suporte");
           return;
         }
+        if (parado || !video.current) return;
         video.current.srcObject = s;
         await video.current.play();
         setEstado("lendo");
-        const ler = async () => {
+        const passo = async () => {
           if (parado || !video.current) return;
           try {
-            for (const { rawValue } of await detector.detect(video.current)) {
+            for (const rawValue of await ler(video.current)) {
               const slug = slugDoQR(rawValue, window.location.hostname);
               if (slug) {
                 parado = true;
@@ -84,9 +110,9 @@ export default function LeitorQR({ onFechar }: { onFechar: () => void }) {
           } catch {
             // quadro ainda sem imagem
           }
-          espera = window.setTimeout(ler, 250);
+          espera = window.setTimeout(passo, 250);
         };
-        ler();
+        passo();
       })
       .catch(() => setEstado("sem-permissao"));
 
